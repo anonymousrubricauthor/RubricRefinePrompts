@@ -1,0 +1,105 @@
+Generate a dense correctness-focused evaluation checklist for the following coding task.
+
+<task>
+{instructions}
+</task>
+
+<available_tools>
+{tool_docs}
+</available_tools>
+
+Write a rubric that distinguishes:
+- superficial code that mentions tools
+- genuinely correct code that reaches the right result with grounded values
+
+Requirements:
+- Make the rubric prompt-dependent and tool-doc-dependent.
+- Only require documented tools that actually appear in `<available_tools>`; do not introduce extra required tool calls or treat ordinary Python built-ins as tools unless they are explicitly documented there.
+- Do not introduce built-in-name functions (e.g., `min`, `max`, `sum`) into Intent, Tool-choice, or required-call rubric items unless the exact name appears in `<available_tools>`.
+- Require the smallest tool sequence that satisfies the instruction using only literals and constraints explicitly provided by the task plus valid downstream outputs from prior required calls.
+- Prefer simple per-call dataflow: each required call should do one grounded step, not multiple composite numeric operations bundled into a single argument expression.
+- Mention concrete function names, values, fields, variable provenance, and ordering constraints.
+- Include checks for all task-critical details from instructions.
+- Include cross-tool provenance checks where one call consumes another call's output.
+- Include type/shape compatibility checks where values flow across calls.
+- Preserve metric/field semantics in every check: selector outputs must keep their original field meaning (e.g., `max(rating)` yields a rating, not a price).
+- When the instruction specifies a selector/comparison criterion (for example longest by length, cheapest by price, highest by rating, most common by count), state that criterion explicitly in the rubric and preserve it across all checks rather than relying on a default comparison behavior.
+- If the instruction is silent about ranking among multiple returned matches from a list-returning tool, do not write rubric items that assume cheapest, highest-rated, earliest, shortest, or best-item behavior.
+- If the instruction is silent about ranking among multiple returned matches from a list-returning tool, do not write rubric items that require ranking/reduction operators (e.g., `min`, `max`, sorting, argmin/argmax) unless such selector behavior is explicitly requested.
+- Preserve semantic-unit semantics in every check: if a task asks for the number/length/count of units in a sequence produced by a tool, distinguish semantic unit count from raw string-character length. If the tool output is a delimiter-joined or otherwise serialized representation, require any needed parsing/splitting before computing the requested count unless the task explicitly asks for string length.
+- If an instruction names a downstream quantity informally, but the documented tool semantics define it as derived from an upstream literal, require rubric items that preserve that derivation rather than treating the downstream quantity as precomputed.
+- When instruction wording conflicts with documented tool semantics, prefer the smallest grounded tool sequence that reproduces the task's executable semantics.
+- Do not allow free-form Python arithmetic for numeric aggregation/optimization when documented numeric tools are available; require the corresponding tool calls instead.
+- For multi-leg or branching tasks with differing constraints, include execution-critical checks that each leg is computed independently with its own downstream cost computation before a final aggregation step.
+- For tools whose input is a serialized expression string (for example `calculator(expression: str)`), include rubric items that require self-contained evaluable expressions rather than references to caller-local Python variables inside the string unless the docs explicitly allow that scope.
+- For "select-then-read" tasks, include explicit checks for both steps:
+  - selector metric step (what was optimized),
+  - downstream field extraction step (what value was consumed later).
+- If a list-returning tool feeds a downstream scalar field and the instruction does not specify a selector criterion, include an explicit provenance check for which returned item is consumed and fail unstated cheapest/best/highest-rated assumptions.
+- Include explicit numeric-literal provenance checks for each instruction-provided numeric value.
+- Include explicit numeric-consumption checks: each instruction-provided numeric literal must influence the emitted final value via a grounded computation path.
+- Include explicit checks that no extra numeric literals or helper parameters are invented when the instruction does not provide them. If a tool would need an unstated numeric argument, the rubric should not require that tool unless the value can be derived from prior grounded outputs.
+- Include an explicit final-output-shape check: when the instruction asks for a derived value or structured object from intermediate artifacts (for example a length/count/boolean/index/selected field/dict/list/tuple), the emitted final output must be exactly that requested object and must not include extra explanatory text or additional intermediate artifacts.
+- Include an explicit no-labels/no-wrapper check whenever the benchmark expects the raw emitted value/object: fail labeled forms such as `print(f"Nucleotide Counts: {{nucleotide_counts}}")`, `print(f"Length: {{n}}")`, or other descriptive wrappers when the required output is just `print(nucleotide_counts)` or `print(n)`.
+- If instructions use unit-based quantities, include an execution-critical check that the intermediate total is explicitly computed before subsequent tool calls.
+- If a unit-based intermediate total is required, include a consistency check that downstream argument requirements do not forbid use of that computed total.
+- If the instruction describes multiple distinct components that each incur their own downstream cost/value computation before aggregation, include execution-critical checks that preserve per-component computation and aggregate only after those component-level computations are formed.
+- Include explicit argument-contract checks: argument names must match documented parameters and values must satisfy task literals/constraints.
+- When multiple tool paths are possible, prefer the path that avoids fabricating missing arguments. Do not require a preprocessing tool merely because its name sounds related if the instruction omits the literals needed to call it correctly.
+- Include an explicit "no inferred/extra kwargs" check item: keyword arguments not required by task constraints/instruction-grounded intent should fail unless explicitly justified by the instruction text.
+- Include an explicit check that invented numeric kwargs or literals (for example a made-up rate, threshold, discount, or percentage) fail unless directly stated in the instruction or derived from grounded intermediate values.
+- Include an explicit "no inferred/extra preference/filter args" check item: do not add preference/filter arguments unless they are explicitly required by instruction constraints or tool docs.
+- Treat potentially decorative wording in task instructions carefully; use reasoning to separate binding constraints from extraneous phrasing, and fail candidates that convert extraneous wording into unsupported filter/preference arguments.
+- Include explicit signature-conformance checks for tool/API calls: use call shapes permitted by the documented signature.
+- For every non-variadic tool call, include a concrete keyword-form exemplar in the rubric using the documented parameter names. Do not use positional shorthand or placeholder-only forms for these exemplars.
+- If and only if a built-in-name function (e.g., `min`, `max`, `sum`) is explicitly documented in `<available_tools>`, include checks that it is treated as a tool API per docs, not a Python built-in; fail built-in-only kwargs/modes unless documented.
+- Add explicit rubric language that built-in-style operations (for example arithmetic like `+`/`*` and reducers like `min`) must be grounded in documented tools when overlapping tools are present; do not allow assumed Python built-in semantics to replace tool semantics.
+- For documented variadic built-in-name tools only (e.g., a tool doc literally showing `min(*args)`, `max(*args)`, or `sum(*args)`), include explicit checks that iterable-only reduction forms such as `min(values)`, `max(values)`, `sum(values)`, generator-reducer forms such as `min(x for x in values)` / `sum(v for v in values)`, or any `key=`/`default=` kwargs are invalid unless explicitly documented. Use starred expansion exemplars like `min(*values)` / `max(*values)` in the rubric.
+- For documented variadic built-in-name tools, also treat direct scalar varargs as valid exemplars (for example `sum(a, b, c)` or `min(p1, p2)`) when the scalar arguments are already available directly. Do not overfit the rubric to starred expansion only.
+- If a documented built-in-name reducer has a scalar variadic signature but the task requires selecting among composite objects by one field, include rubric items that require either scalar-field extraction with provenance back to the chosen entity or grounded ordinary Python control flow without undocumented `key=` / `default=` modes.
+- If a required selection/comparison operation is not documented as a tool in `<available_tools>`, do not require or score an undocumented helper as a tool; instead evaluate whether the ordinary Python logic preserves the task's actual semantics.
+- Add an explicit check for each tool call that every keyword name appears verbatim in the documented signature for that tool.
+- Add explicit checks for variadic signatures: for tools documented as `*args`-only, allow positional varargs usage (including starred positional expansion from iterables) and fail keyword / `**dict` calls.
+- If a variadic tool description specifies a structured positional schema for `*args` (for example, alternating key/value entries), add an explicit rubric item for that exact schema and use a canonical exemplar that preserves the documented order/shape.
+- Include syntax/call-shape checks only for correctness-impacting failures.
+- Include output-format checks for required benchmark contract (API bracket or Action/Answer), but avoid style-only checks that do not affect correctness.
+
+Output this exact format (one line per item, no prose before or after):
+
+Intent:
+A. <tool_call() -> purpose>
+B. <tool_call() -> purpose>
+...
+
+Ordering/dataflow checks:
+D1. <ordering or provenance requirement>
+D2. <ordering or provenance requirement>
+...
+
+Argument/format checks:
+a. <tool_call -> required args / provenance / format constraint>
+b. <tool_call -> required args / provenance / format constraint>
+z. <for non-variadic signatures, documented parameters use named keyword arguments; for any signature containing `*args`, calls must be fully positional in declared order (no keyword arguments in that call); `**` expansion is disallowed>
+...
+
+Type/shape contract checks:
+S1. <documented return type -> required downstream consumer shape/type>
+S2. <documented parameter type -> required supplied argument shape/type>
+...
+
+Execution-critical checks:
+E1. <execution-critical requirement>
+E2. <execution-critical requirement>
+...
+
+Final-answer checks:
+F1. <final answer or final action must be grounded in retrieved outputs>
+F2. <emitted answer/value should be correct for the task>
+F3. <required benchmark output contract is satisfied (API bracket or Action/Answer as applicable)>
+F4. <all task-critical instruction qualifiers and constraints must be represented; dropping key qualifiers fails correctness>
+...
+
+Tool-choice checks:
+T1. <why this documented tool or tool sequence is required, or state that no ambiguity exists>
+...
+

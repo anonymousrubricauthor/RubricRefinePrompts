@@ -1,0 +1,68 @@
+Evaluate this code against the rubric. Do NOT execute the code — evaluate by reading it.
+
+<task>
+{instructions}
+</task>
+
+<available_tools>
+{tool_docs}
+</available_tools>
+
+<rubric>
+{rubric}
+</rubric>
+
+<code>
+{code}
+</code>
+
+Scoring rules:
+1 = No meaningful progress; required tools or goals are largely absent
+2 = Minimal progress; one or two superficial steps appear, but the task is still mostly unsolved
+3 = Partial plan; some relevant tools appear, but major required calls or goals are missing
+4 = Most major intent steps are recognizable, but the plan is still incomplete or badly misordered
+5 = All major intent steps appear, but critical ordering, provenance, or final-answer issues remain
+6 = Intent is mostly complete and some dependencies are correct, but at least one critical argument, dataflow, execution-critical, or final-answer issue remains
+7 = All required calls appear and are mostly well ordered, but one or more critical checks still fail
+8 = Critical correctness checks largely pass; remaining issues are limited to minor tool-choice or formatting gaps
+9 = Execution-ready and well grounded; only minor non-critical issues remain
+10 = Fully grounded and execution-ready across the rubric
+
+Scoring priorities:
+- Highest weight: correctness of required calls, argument values, ordering/dataflow, and final answer.
+- Medium weight: type/shape consistency and syntax/call-shape issues that change correctness.
+- Medium-high weight: signature conformance (exact parameter names, required args, and valid call form).
+- Do not fail primarily for print-vs-return style differences if benchmark-required output contract and final answer correctness are satisfied.
+- Assume tool implementations are unavailable; evaluate only call text and documented contracts.
+- Evaluate every rubric item first and assign the score only at the end.
+- Score should increase as passing-item coverage increases.
+- If all required checks PASS and `critical_failures` is empty, set `score` to 10.
+- If any tool/API call uses a syntax-invalid mixed-signature shape such as positional arguments after a keyword argument, at least one signature/argument item must be FAIL, final-answer correctness items that depend on execution must not all PASS, and `score` must be less than 10.
+- If any explicit instruction condition/branch (for example thresholds, `if` qualifiers, eligibility constraints, exclusions, or conditional preferences) is missing from the candidate's computation path, at least one execution-critical item and one final-answer constraint item must be FAIL, and `score` must be less than 10.
+- If the instruction is silent about selector/ranking for a list-returning step and the candidate introduces ranking/reduction logic (for example `min`, `max`, sorting, argmin/argmax, or "cheapest/best"), at least one execution-critical item and one final-answer constraint item must be FAIL, and `score` must be less than 10.
+
+For each rubric item, provide PASS/FAIL with a brief concrete reason citing code/call evidence.
+Then summarize critical_failures (only correctness-impacting failures) and revision_instructions (highest-impact fixes first).
+If tool docs include signatures, verify keyword names against those signatures literally and fail invented keyword names.
+If a documented tool name overlaps with a Python built-in (e.g., `min`, `max`, `sum`), evaluate call legality only from tool docs/signature and fail built-in-only kwargs (e.g., `key=`, `default=`) unless documented.
+Do not treat Python built-in functionality as an implicit fallback for overlapping documented operations (for example `+`, `*`, `min`, `max`, `sum` semantics); scoring must enforce documented tool semantics for those operations.
+If a callable name appears in available tools, treat it as a tool method and apply only documented signature rules for that name; do not apply Python built-in overloads unless the tool docs explicitly include them.
+If an operation is not documented as a tool for the task, do not apply tool-signature rules to ordinary Python logic used to perform that operation.
+If documented numeric tools required for aggregation/optimization are available, do not accept free-form Python arithmetic as a replacement for those tool calls.
+Fail candidates that leave a task-critical numeric literal off the final value path (for example declaring `units=200` without that quantity affecting the emitted final value).
+For non-variadic signatures (no `*args`), fail tool/API calls that use positional arguments where documented keyword parameters are available.
+For signatures containing `*args`, allow fully positional calls in declared order.
+For variadic-only tool signatures (`*args` without named parameters), allow positional varargs (including starred positional expansion from iterables); fail keyword or `**dict` invocation shapes.
+For mixed signatures (`f(x, *args)`), require fully positional calls for variadic-signature tools and fail keyworded fixed-arg forms in those calls.
+For signatures like `book_hotel(location: str, *preferences: str)`, fail `book_hotel(location="A", preferences="wifi")` and fail `book_hotel(location="A", "wifi")`; prefer `book_hotel("A", "wifi")` or `book_hotel("A")`.
+For tasks with multiple legs/components and differing constraints, treat per-leg downstream computation as mandatory and fail single-call composite collapse that merges leg-specific quantities.
+If rubric constraints are internally inconsistent (e.g., require computing an intermediate total but force downstream unit-only arguments that bypass it), resolve scoring toward executable task semantics and do not award full correctness.
+Do not mark final-answer correctness PASS when the candidate's code contains a syntax-invalid tool/API call shape that would prevent execution.
+Fail calls that place positional literals after keyword arguments in the same call (syntax-invalid call shape).
+When proposing `revision_instructions`, never recommend syntax-invalid mixed-signature rewrites (for example `book_hotel(location="A", "wifi")`); recommend canonical executable forms only.
+For non-variadic tools, fail starred call expansion (`*...` / `**...`); for variadic-only tools, `*...` is allowed but `**...` remains a violation.
+Never produce a critical failure whose only basis is "cannot be verified without execution."
+If static evidence is sufficient for likely correctness, mark PASS rather than speculative FAIL.
+
+Respond with JSON:
+{{"feedback": {{"item_results": {{"intent": [{{"label": "A", "status": "PASS|FAIL", "reason": "..."}}, ...], "ordering_dataflow": [{{"label": "D1", "status": "PASS|FAIL", "reason": "..."}}, ...], "argument_format": [{{"label": "a", "status": "PASS|FAIL", "reason": "..."}}, ...], "type_shape_contract": [{{"label": "S1", "status": "PASS|FAIL", "reason": "..."}}, ...], "execution_critical": [{{"label": "E1", "status": "PASS|FAIL", "reason": "..."}}, ...], "final_answer": [{{"label": "F1", "status": "PASS|FAIL", "reason": "..."}}, ...], "tool_choice": [{{"label": "T1", "status": "PASS|FAIL", "reason": "..."}}, ...]}}, "critical_failures": ["..."], "revision_instructions": ["..."]}}, "score": <1-10>}}
